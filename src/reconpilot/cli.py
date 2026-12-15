@@ -84,6 +84,7 @@ def _init_prompted(scope: Path, domain, ip, authorized_by, authorization_ref) ->
     """Scope có `prompt_targets: true`: hỏi domain/IP (hoặc lấy từ --domain/--ip), ghi bản đã điền vào
     workspace/<engagement>/scope.yaml rồi tạo workspace từ bản đó. Profiles/tech_tags vẫn lấy ở thư mục gốc."""
     import yaml
+
     from .config import ScopeConfig
     from .quickstart import fill_scope, outside_authorization, parse_domains, parse_ips, split_entries
     from .workspace import workspace_root
