@@ -2,6 +2,16 @@
 
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), phiên bản theo [SemVer](https://semver.org/lang/vi/).
 
+## [Chưa phát hành]
+
+### Thêm
+- Scope có `prompt_targets: true`: `reconpilot init` hỏi domain và IP/CIDR lúc chạy (hoặc nhận `--domain`/`--ip`),
+  ghi scope đã điền vào `workspace/<engagement>/scope.yaml`. Target ngoài `authorized_targets` của file thì bắt buộc
+  khai `authorized_by` + `authorization_ref` mới.
+
+### Đổi
+- `configs/scope.scanme.yaml` không ghi cố định domain/IP nữa mà hỏi lúc `init`; hiệu lực kéo dài tới 31/12/2028.
+
 ## [0.3.0] - 2026-12-06
 
 ### Thêm

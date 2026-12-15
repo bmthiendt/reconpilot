@@ -127,7 +127,7 @@ Không cần cài Go/nmap; phiên bản tool đã được cố định trong im
 ```bash
 git clone https://github.com/hillnguyen528/reconpilot.git && cd reconpilot
 docker compose build
-docker compose run --rm reconpilot init --scope configs/scope.scanme.yaml
+docker compose run --rm reconpilot init --scope configs/scope.scanme.yaml   # hỏi domain + IP
 docker compose run --rm -e RECONPILOT_ENGAGEMENT=scanme reconpilot run --profile standard
 ```
 
@@ -137,25 +137,42 @@ Kết quả nằm ở `./workspace/` trên máy host.
 
 `scanme.nmap.org` là host Nmap Project dựng sẵn để mọi người thử quét. Họ chỉ nhờ đừng quét dồn dập, nên scope mẫu đặt `rps_per_host: 5`, top-1000 port.
 
-**Bước 1: scope.** File có sẵn: [`configs/scope.scanme.yaml`](configs/scope.scanme.yaml)
+**Bước 1: scope.** File có sẵn: [`configs/scope.scanme.yaml`](configs/scope.scanme.yaml). File không ghi cố định domain/IP
+(`prompt_targets: true`); `init` sẽ hỏi lúc chạy.
 
 ```yaml
 engagement: scanme
 authorized_by: "Nmap Project (public test host)"
 authorization_ref: "http://scanme.nmap.org/"
 valid_from: 2026-12-01T00:00:00+07:00
-valid_until: 2027-12-31T23:59:59+07:00
+valid_until: 2028-12-31T23:59:59+07:00
 mode: active
-include: { domains: ["scanme.nmap.org"], cidrs: ["45.33.32.156/32"] }
+prompt_targets: true                     # init hỏi domain + IP
+authorized_targets: { domains: ["scanme.nmap.org"], cidrs: ["45.33.32.156/32"] }   # phạm vi Nmap Project cho phép
+include: { domains: [], cidrs: [] }      # để trống, điền lúc init
 limits:  { rps_per_host: 5, max_concurrency: 10, ports: top-1000 }
 ```
 
 **Bước 2: init + doctor**
 
 ```bash
-reconpilot init --scope configs/scope.scanme.yaml   # tạo workspace/scanme/recon.db
+reconpilot init --scope configs/scope.scanme.yaml   # hỏi domain, IP; tạo workspace/scanme/recon.db
 reconpilot doctor                                   # kiểm tra tool, templates, scope
 ```
+
+```text
+Domain [scanme.nmap.org]:
+Địa chỉ IP/CIDR [45.33.32.156/32]:
+```
+
+- Enter để nhận gợi ý; nhiều giá trị cách nhau bằng dấu phẩy; gõ `-` để bỏ trống một ô (phải còn ít nhất một target).
+- IP nhận địa chỉ đơn hoặc CIDR tối đa `/24`; domain nhận cả `*.domain` cho subdomain.
+- Không muốn hỏi (script, CI): `reconpilot init -s configs/scope.scanme.yaml --domain scanme.nmap.org --ip 45.33.32.156`.
+- Cấp phép của Nmap Project chỉ phủ `authorized_targets`. Nhập target khác thì `init` bắt khai thêm người cấp phép
+  và căn cứ (`--authorized-by`, `--authorization-ref`, hoặc nhập khi được hỏi). Chỉ quét hệ thống bạn sở hữu
+  hoặc được cấp phép bằng văn bản.
+- Scope đã điền được ghi vào `workspace/scanme/scope.yaml`; các lệnh `run`, `status`, `report` dùng bản này.
+  Muốn đổi target thì chạy lại `init` (ghi đè bản cũ; dữ liệu các run trước vẫn ở `recon.db`).
 
 **Bước 3: chạy**
 
