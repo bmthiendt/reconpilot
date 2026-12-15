@@ -46,13 +46,24 @@ def doctor(workspace: Optional[str] = WS_OPT, engagement: Optional[str] = ENG_OP
 
 
 @app.command()
-def init(scope: Path = typer.Option(..., "--scope", "-s", exists=True, dir_okay=False, help="File scope.yaml")):
+def init(scope: Path = typer.Option(..., "--scope", "-s", exists=True, dir_okay=False, help="File scope.yaml"),
+         domain: Optional[list[str]] = typer.Option(None, "--domain", "-d",
+                                                    help="Domain cần quét (scope có prompt_targets); lặp lại hoặc dấu phẩy"),
+         ip: Optional[list[str]] = typer.Option(None, "--ip", help="IP/CIDR cần quét (scope có prompt_targets)"),
+         authorized_by: Optional[str] = typer.Option(None, "--authorized-by", help="Ai cấp phép (target ngoài phạm vi file)"),
+         authorization_ref: Optional[str] = typer.Option(None, "--authorization-ref", help="Căn cứ cấp phép")):
     """Tạo workspace/<engagement>/ + recon.db và kiểm tra scope."""
     from pydantic import ValidationError
     try:
-        ws = Workspace.create(scope)
+        if _load_yaml_file(scope).get("prompt_targets"):
+            ws = _init_prompted(scope, domain, ip, authorized_by, authorization_ref)
+        else:
+            ws = Workspace.create(scope)
     except ValidationError as e:
         typer.secho(f"scope.yaml không hợp lệ:\n{e}", fg="red", err=True)
+        raise typer.Exit(2) from None
+    except ValueError as e:
+        typer.secho(str(e), fg="red", err=True)
         raise typer.Exit(2) from None
     sc = ws.scope()
     a = sc.active_allowed()
@@ -62,6 +73,60 @@ def init(scope: Path = typer.Option(..., "--scope", "-s", exists=True, dir_okay=
     typer.echo(f"Engagement: {sc.cfg.engagement}  cấp phép: {sc.cfg.authorized_by} ({sc.cfg.authorization_ref})")
     typer.echo(f"Include: {sc.cfg.include.domains} {sc.cfg.include.cidrs}  Exclude: {sc.cfg.exclude.domains} {sc.cfg.exclude.cidrs}")
     typer.echo(f"Active: {'cho phép' if a.allowed else 'KHÔNG — ' + a.reason}")
+
+
+def _load_yaml_file(path: Path) -> dict:
+    import yaml
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def _init_prompted(scope: Path, domain, ip, authorized_by, authorization_ref) -> Workspace:
+    """Scope có `prompt_targets: true`: hỏi domain/IP (hoặc lấy từ --domain/--ip), ghi bản đã điền vào
+    workspace/<engagement>/scope.yaml rồi tạo workspace từ bản đó. Profiles/tech_tags vẫn lấy ở thư mục gốc."""
+    import yaml
+    from .config import ScopeConfig
+    from .quickstart import fill_scope, outside_authorization, parse_domains, parse_ips, split_entries
+    from .workspace import workspace_root
+
+    data = _load_yaml_file(scope)
+    cfg = ScopeConfig.model_validate(data)          # kiểm tra phần còn lại của file trước khi hỏi
+    auth = cfg.authorized_targets.model_dump() if cfg.authorized_targets else {"domains": [], "cidrs": []}
+    interactive = not domain and not ip
+    if interactive:
+        typer.echo(f"Scope {scope.name}: nhập target cho lần quét này (cách nhau bằng dấu phẩy, gõ - để bỏ trống).")
+        typer.echo(f"Cấp phép của file ({cfg.authorization_ref}) chỉ phủ: {auth['domains']} {auth['cidrs']}")
+    while True:
+        try:
+            if interactive:
+                d_raw = typer.prompt("Domain", default=",".join(auth["domains"]) or "-")
+                i_raw = typer.prompt("Địa chỉ IP/CIDR", default=",".join(auth["cidrs"]) or "-")
+                domains = parse_domains([x for x in split_entries(d_raw) if x != "-"])
+                cidrs = parse_ips([x for x in split_entries(i_raw) if x != "-"])
+            else:
+                domains, cidrs = parse_domains(split_entries(domain)), parse_ips(split_entries(ip))
+            if not domains and not cidrs:
+                raise ValueError("cần ít nhất một domain hoặc IP")
+            break
+        except ValueError as e:
+            if not interactive:
+                raise
+            typer.secho(f"  {e}. Nhập lại.", fg="red")
+    bad = outside_authorization(domains, cidrs, auth)
+    if bad:
+        typer.secho(f"Ngoài phạm vi cấp phép của file: {bad}. Cần thông tin cấp phép cho các target này.", fg="yellow")
+        if interactive or not authorized_by:
+            authorized_by = authorized_by or typer.prompt("Ai cấp phép (authorized_by)")
+        if interactive or not authorization_ref:
+            authorization_ref = authorization_ref or typer.prompt("Căn cứ cấp phép (hợp đồng/ticket/email/URL)")
+    filled = fill_scope(data, domains, cidrs, authorized_by, authorization_ref)
+    ScopeConfig.model_validate(filled)
+    d = workspace_root() / filled["engagement"]
+    d.mkdir(parents=True, exist_ok=True)
+    out = d / "scope.yaml"
+    header = f"# Sinh bởi `reconpilot init --scope {scope}` từ target nhập lúc init. Chạy lại init sẽ ghi đè.\n"
+    out.write_text(header + yaml.safe_dump(filled, allow_unicode=True, sort_keys=False, default_flow_style=None),
+                   encoding="utf-8")
+    return Workspace.create(out, configs_dir=scope.resolve().parent)
 
 
 @app.command()

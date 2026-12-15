@@ -77,6 +77,11 @@ class ScopeConfig(BaseModel):
     include: Targets
     exclude: Targets = Field(default_factory=Targets)
     limits: Limits = Field(default_factory=Limits)
+    # true: include để trống trong file, `reconpilot init` hỏi domain/IP rồi ghi scope đã điền vào workspace
+    prompt_targets: bool = False
+    # Phạm vi mà authorization_ref thực sự cho phép (dùng làm gợi ý khi hỏi). Target nhập ngoài phạm vi này
+    # thì init bắt nhập lại authorized_by / authorization_ref.
+    authorized_targets: Targets | None = None
 
     @field_validator("valid_from", "valid_until")
     @classmethod

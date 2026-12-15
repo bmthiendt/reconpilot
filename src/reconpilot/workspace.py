@@ -50,12 +50,16 @@ class Workspace:
         return Path(p) if p else None
 
     @classmethod
-    def create(cls, scope_path: Path) -> "Workspace":
+    def create(cls, scope_path: Path, configs_dir: Path | None = None) -> "Workspace":
         scope = Scope.load(scope_path)
+        if scope.cfg.prompt_targets or not (scope.cfg.include.domains or scope.cfg.include.cidrs):
+            raise ValueError(f"{scope_path}: chưa có domain/IP trong include (chạy `reconpilot init` để nhập)")
         ws = cls(workspace_root() / scope.cfg.engagement)
         for d in (ws.path, ws.evidence, ws.reports, ws.runs_dir):
             d.mkdir(parents=True, exist_ok=True)
-        configs_dir = scope_path.resolve().parent
+        configs_dir = (configs_dir or scope_path).resolve()
+        if configs_dir.is_file():
+            configs_dir = configs_dir.parent
         (ws.path / "workspace.json").write_text(json.dumps({
             "engagement": scope.cfg.engagement,
             "scope_path": str(scope_path.resolve()),

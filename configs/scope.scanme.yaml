@@ -1,14 +1,24 @@
 # scanme.nmap.org: host do Nmap Project dựng sẵn để mọi người thử quét (http://scanme.nmap.org/).
 # Họ cho phép quét nhưng nhờ đừng quét dồn dập -> rps thấp, chỉ top-1000 port.
+#
+# Domain và IP KHÔNG ghi cố định ở đây: `reconpilot init --scope configs/scope.scanme.yaml` sẽ hỏi
+# (Enter để nhận gợi ý bên dưới), hoặc truyền sẵn: --domain scanme.nmap.org --ip 45.33.32.156
+# Bản scope đã điền được ghi vào workspace/scanme/scope.yaml và dùng cho các lần `run`.
+# Cấp phép của Nmap Project chỉ phủ `authorized_targets`; nhập target khác thì init bắt khai
+# authorized_by / authorization_ref mới (người/căn cứ cấp phép cho target đó).
 engagement: scanme
 authorized_by: "Nmap Project (public test host)"
 authorization_ref: "http://scanme.nmap.org/"
 valid_from: 2026-12-01T00:00:00+07:00
-valid_until: 2027-12-31T23:59:59+07:00
+valid_until: 2028-12-31T23:59:59+07:00
 mode: active
-include:
+prompt_targets: true
+authorized_targets:
   domains: ["scanme.nmap.org"]
   cidrs: ["45.33.32.156/32"]
+include:
+  domains: []           # nhập lúc init
+  cidrs: []             # nhập lúc init
 exclude:
   domains: []
   cidrs: []
